@@ -15,6 +15,9 @@ from devsecops_engine_tools.engine_utilities.sbom.deserealizator import (
 from devsecops_engine_tools.engine_utilities import settings
 from devsecops_engine_tools.engine_utilities.utils.cortexcli_utils import download_cortexcli
 from devsecops_engine_tools.engine_utilities.utils.logger_info import MyLogger
+from devsecops_engine_tools.engine_utilities.utils.palo_alto_utils import (
+    write_palo_alto_base_image,
+)
 
 logger = MyLogger.__call__(**settings.SETTING_LOGGER).get_logger()
 
@@ -162,6 +165,15 @@ class CortexCloudManagerScan(ToolGateway):
             is_compressed_file,
         )
         sbom_components = None
+        if image_scanned and base_image:
+            write_palo_alto_base_image(
+                result_file,
+                base_image,
+                exclusions,
+                remoteconfig,
+                "CORTEX",
+                cross_approval_exclusions,
+            )
         if image_scanned and generate_sbom:
             sbom_components = self._generate_sbom(
                 file_path,

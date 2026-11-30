@@ -33,6 +33,9 @@ def _normalize_vulnerability(vulnerability):
         "packageVersion": vulnerability.get("packageVersion") or vulnerability.get("installedVersion", "unknown"),
         "publishedDate": vulnerability.get("publishedDate") or "",
         "discoveredDate": vulnerability.get("discoveredDate") or vulnerability.get("lastModifiedDate"),
+        "layerInstruction": vulnerability.get("layerInstruction", ""),
+        "packagePath": vulnerability.get("packagePath", ""),
+        "type": vulnerability.get("type", ""),
     }
 
 
@@ -45,6 +48,9 @@ def _epoch_to_iso(value, milliseconds=False):
 
 def _from_xdm_finding(finding):
     fields = finding["xdm.finding.normalized_fields"]
+    module_finding_parts = finding.get("module_finding_id", "").split(" | ")
+    package_path = module_finding_parts[1].strip() if len(module_finding_parts) > 2 else ""
+    layer_id = fields.get("xdm.software_package.layer_id")
     return {
         "cveId": fields.get("xdm.vulnerability.cve_id"),
         "severity": fields.get("xdm.vulnerability.severity", "unknown"),
@@ -60,6 +66,10 @@ def _from_xdm_finding(finding):
         "discoveredDate": _epoch_to_iso(
             finding.get("xdm.finding.observation_time"), milliseconds=True
         ),
+        # Cortex exposes the layer digest, not the Dockerfile instruction.
+        "layerInstruction": f"Layer ID: {layer_id}" if layer_id else "",
+        "packagePath": package_path or fields.get("xdm.file.path", ""),
+        "type": fields.get("xdm.software_package.type", ""),
     }
 
 

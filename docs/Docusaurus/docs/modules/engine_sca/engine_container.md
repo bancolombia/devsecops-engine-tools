@@ -145,6 +145,8 @@ Main configuration file that defines scanning behavior, tool versions, and secur
 - Plain JSON reports without an introduction are also supported. Missing or malformed JSON remains a scan-results error, not evidence that the image has no findings.
 - The saved report retains the original Cortex fields and adds `results[].vulnerabilities[]` using the shared Prisma-compatible normalization. Vultracker/DefectDojo imports this report with the `Twistlock Image Scan` parser; mapping the scanner name alone does not make the native Cortex JSON compatible.
 - Only XDM findings with a vulnerability identifier are converted to vulnerability records; malware and secret findings are not imported as vulnerabilities by this mapping.
+- `layerInstruction` contains the Cortex layer digest (`Layer ID: ...`) because Cortex does not report the Dockerfile instruction. `packagePath` comes from the binary path in `module_finding_id` (or `xdm.file.path`), and `type` from `xdm.software_package.type`.
+- When a base image is detected, `baseImage` is written for vulnerabilities matching `All.CORTEX` exclusions (or cross-approval exclusions), using the same logic as Prisma.
 
 ##### SBOM (Software Bill of Materials) Configuration
 - **ENABLED**: Boolean flag to enable/disable SBOM generation

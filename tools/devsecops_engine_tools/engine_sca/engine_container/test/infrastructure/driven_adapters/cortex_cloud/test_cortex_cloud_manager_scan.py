@@ -78,6 +78,31 @@ def test_run_tool_container_sca_uses_secret_manager_credentials_and_remote_versi
     assert sbom is None
 
 
+def test_run_tool_container_sca_writes_base_image_for_cortex_exclusions(tmp_path):
+    result_file = tmp_path / "scan.json"
+    report = {"results": [{"vulnerabilities": [{"id": "CVE-1"}, {"id": "CVE-2"}]}]}
+    exclusions = {"All": {"CORTEX": [{"id": "CVE-1", "x86.image.name": ["base/image"]}]}}
+    base_image = ((["base/image:1.0"], None),)
+    manager = CortexCloudManagerScan()
+
+    def fake_scan(*args):
+        result_file.write_text(json.dumps(report))
+        return str(result_file)
+
+    with patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.download_cortexcli",
+        return_value="/tmp/cortexcli",
+    ), patch.object(manager, "scan_image", side_effect=fake_scan):
+        manager.run_tool_container_sca(
+            {}, {"token_cortex": "token", "access_cortex": "id"}, None,
+            "app:1", str(result_file), base_image, exclusions, False, None,
+        )
+
+    vulnerabilities = json.loads(result_file.read_text())["results"][0]["vulnerabilities"]
+    assert vulnerabilities[0]["baseImage"] == "['base/image:1.0']"
+    assert "baseImage" not in vulnerabilities[1]
+
+
 def test_scan_image_uses_archive_option_for_compressed_images(tmp_path):
     result_file = tmp_path / "scan.json"
     with patch(
@@ -180,6 +205,7 @@ def test_scan_image_ignores_scan_intro_block(tmp_path, prefix):
 def test_scan_image_saves_twistlock_compatible_report(tmp_path, has_vulnerabilities):
     result_file = tmp_path / "scan.json"
     xdm_finding = {
+        "module_finding_id": "CVE-2026-85091::pkg:golang/zlib@1.3.2-r0 | /k8s-agent | asset",
         "xdm.finding.description": "Vulnerable zlib package",
         "xdm.finding.observation_time": 1796076072303,
         "xdm.finding.normalized_fields": {
@@ -192,6 +218,8 @@ def test_scan_image_saves_twistlock_compatible_report(tmp_path, has_vulnerabilit
             "xdm.vulnerability.publish_date": 1788440780,
             "xdm.software_package.id": "zlib",
             "xdm.software_package.version": "1.3.2-r0",
+            "xdm.software_package.layer_id": "sha256:layer",
+            "xdm.software_package.type": "go",
         },
     }
     raw_report = {
@@ -240,6 +268,9 @@ def test_scan_image_saves_twistlock_compatible_report(tmp_path, has_vulnerabilit
         assert vulnerability["status"] == "fixed in 1.3.2-r1"
         assert vulnerability["publishedDate"] == "2026-09-03T13:06:20+00:00"
         assert vulnerability["discoveredDate"] == "2026-11-30T22:01:12.303000+00:00"
+        assert vulnerability["layerInstruction"] == "Layer ID: sha256:layer"
+        assert vulnerability["packagePath"] == "/k8s-agent"
+        assert vulnerability["type"] == "go"
         assert findings[0].id == "CVE-2026-85091"
         assert contexts[0].fixed_version == "1.3.2-r1"
 

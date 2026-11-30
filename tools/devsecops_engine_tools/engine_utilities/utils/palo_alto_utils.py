@@ -89,3 +89,54 @@ def get_palo_alto_context_from_data(data, tool):
                 source_tool=tool,
             ))
     return contexts
+
+
+def write_palo_alto_base_image(
+    result_file,
+    base_image,
+    exclusions_data,
+    remoteconfig,
+    exclusions_tool,
+    cross_approval_exclusions=None,
+):
+    with open(result_file, "r") as file:
+        data = json.load(file)
+
+    tool_exclusions = list(exclusions_data.get("All", {}).get(exclusions_tool, []))
+    base_image_list = base_image[0][0] if base_image and base_image[0][0] else []
+    key_image_exception = (
+        remoteconfig.get("GET_IMAGE_BASE", {})
+        .get("LABEL_KEYS", {})
+        .get("key_image_exception", "x86.image.name")
+    )
+    for exclusion in cross_approval_exclusions or []:
+        tool_exclusions.append(
+            {"id": exclusion.id, key_image_exception: exclusion.check_in_desc}
+        )
+
+    modified = False
+    for result in data.get("results", []):
+        for vulnerability in result.get("vulnerabilities", []):
+            if _matches_base_image_exclusion(
+                vulnerability, tool_exclusions, base_image_list, key_image_exception
+            ):
+                vulnerability["baseImage"] = str(base_image_list) if base_image_list else ""
+                modified = True
+
+    if modified:
+        with open(result_file, "w") as file:
+            json.dump(data, file, indent=4)
+
+
+def _matches_base_image_exclusion(vulnerability, exclusions, base_image_list, key_image_exception):
+    for exclusion in exclusions:
+        if vulnerability.get("id") != exclusion.get("id"):
+            continue
+        exclusion_images = exclusion.get(key_image_exception, [])
+        if any(
+            b_image.startswith(ex_image)
+            for b_image in base_image_list
+            for ex_image in exclusion_images
+        ):
+            return True
+    return False
