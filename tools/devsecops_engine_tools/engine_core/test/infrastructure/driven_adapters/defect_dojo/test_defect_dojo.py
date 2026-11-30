@@ -363,6 +363,38 @@ class TestDefectDojoPlatform(unittest.TestCase):
             )
             self.assertEqual(result, "cmdb_request_result")
 
+    @patch(
+        "devsecops_engine_tools.engine_core.src.infrastructure.driven_adapters.defect_dojo.defect_dojo.ImportScanSerializer"
+    )
+    def test_build_request_cortex_uses_twistlock_parser(self, mock_serializer):
+        vulnerability_management = MagicMock()
+        vulnerability_management.scan_type = "CORTEX"
+        vulnerability_management.repository_provider = None
+        vulnerability_management.sonar_instance = None
+        vulnerability_management.environment = None
+        vulnerability_management.vm_product_name = "ProductName"
+        vulnerability_management.input_core.path_file_results = "cortex_scan_result.json"
+        vulnerability_management.config_tool = {
+            "VULNERABILITY_MANAGER": {
+                "DEFECT_DOJO": {
+                    "TOOL_SCM_MAPPING": {"DEFAULT": 2},
+                    "TOOL_SONAR_MAPPING": {"DEFAULT": 4},
+                    "TOOL_SLA_MAPPING": {"DEFAULT": 1},
+                    "HOST_DEFECT_DOJO": "host_defect_dojo",
+                    "REGEX_EXPRESSION_CODE_APP": "regex",
+                    "REIMPORT_SCAN": True,
+                }
+            }
+        }
+
+        self.defect_dojo._build_request_importscan(
+            vulnerability_management, None, "token_dd", ["engine_container"], False
+        )
+
+        payload = mock_serializer.return_value.load.call_args.args[0]
+        self.assertEqual(payload["scan_type"], "Twistlock Image Scan")
+        self.assertEqual(payload["file"], "cortex_scan_result.json")
+
     def test_build_request_without_cmdb(self):
         use_cmdb = False
         tags = ["engine_iac_k8s","test_2"]
