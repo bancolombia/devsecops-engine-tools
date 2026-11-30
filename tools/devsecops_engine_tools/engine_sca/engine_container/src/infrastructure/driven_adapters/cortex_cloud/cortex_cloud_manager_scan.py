@@ -7,6 +7,7 @@ from devsecops_engine_tools.engine_sca.engine_container.src.domain.model.gateway
 )
 from devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_deserialize_output import (
     CortexDeserealizator,
+    normalize_cortex_output,
 )
 from devsecops_engine_tools.engine_utilities.sbom.deserealizator import (
     get_list_component,
@@ -76,13 +77,15 @@ class CortexCloudManagerScan(ToolGateway):
                 encoding="utf-8",
                 errors="replace",
             )
+            data = extract_scan_json(result.stdout)
+            data["results"] = normalize_cortex_output(data)["results"]
             with open(result_file, "w", encoding="utf-8") as output_file:
-                json.dump(extract_scan_json(result.stdout), output_file, indent=2)
+                json.dump(data, output_file, indent=2)
             print(f"The image {image_name} was scanned")
             return result_file
         except subprocess.CalledProcessError as error:
             logger.error("Cortex Cloud scan failed with exit code %s", error.returncode)
-        except (json.JSONDecodeError, OSError) as error:
+        except (ValueError, OSError) as error:
             logger.error("Could not save Cortex Cloud scan results: %s", error)
         return None
 

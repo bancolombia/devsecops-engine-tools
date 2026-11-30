@@ -8,6 +8,9 @@ from devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.drive
     CortexCloudManagerScan,
     extract_scan_json,
 )
+from devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_deserialize_output import (
+    CortexDeserealizator,
+)
 
 
 def test_run_tool_container_sca_uses_secret_manager_credentials_and_remote_version(tmp_path):
@@ -68,7 +71,9 @@ def test_run_tool_container_sca_uses_secret_manager_credentials_and_remote_versi
         encoding="utf-8",
         errors="replace",
     )
-    assert json.loads(result_file.read_text()) == scan_output
+    saved_report = json.loads(result_file.read_text())
+    assert saved_report["scannersResults"] == scan_output["scannersResults"]
+    assert saved_report["results"][0]["vulnerabilities"] == []
     assert result == str(result_file)
     assert sbom is None
 
@@ -164,7 +169,97 @@ def test_scan_image_ignores_scan_intro_block(tmp_path, prefix):
         )
 
     assert result == str(result_file)
-    assert json.loads(result_file.read_text()) == {"asset_name": "eclipse:test", "analysis": []}
+    saved_report = json.loads(result_file.read_text())
+    assert saved_report["asset_name"] == "eclipse:test"
+    assert saved_report["analysis"] == []
+    assert saved_report["results"][0]["name"] == "eclipse:test"
+    assert saved_report["results"][0]["vulnerabilities"] == []
+
+
+@pytest.mark.parametrize("has_vulnerabilities", [True, False])
+def test_scan_image_saves_twistlock_compatible_report(tmp_path, has_vulnerabilities):
+    result_file = tmp_path / "scan.json"
+    xdm_finding = {
+        "xdm.finding.description": "Vulnerable zlib package",
+        "xdm.finding.observation_time": 1796076072303,
+        "xdm.finding.normalized_fields": {
+            "xdm.vulnerability.cve_id": "CVE-2026-85091",
+            "xdm.vulnerability.severity": "high",
+            "xdm.vulnerability.cvss_score": 7.4,
+            "xdm.vulnerability.cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H",
+            "xdm.vulnerability.cve_vendor_link": "https://example.test/CVE-2026-85091",
+            "xdm.vulnerability.fix_versions": ["1.3.2-r1"],
+            "xdm.vulnerability.publish_date": 1788440780,
+            "xdm.software_package.id": "zlib",
+            "xdm.software_package.version": "1.3.2-r0",
+        },
+    }
+    raw_report = {
+        "asset_name": "eclipse:test",
+        "image_id": "sha256:example",
+        "analysis": [
+            {
+                "type": "Malware",
+                "findings": [{"xdm.finding.normalized_fields": {"xdm.file.name": "example"}}],
+            },
+            {
+                "type": "Vulnerability",
+                "findings": [xdm_finding] if has_vulnerabilities else [],
+            },
+        ],
+    }
+    with patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.subprocess.run",
+        return_value=Mock(stdout=json.dumps(raw_report), stderr=""),
+    ):
+        result = CortexCloudManagerScan().scan_image(
+            "/tmp/cortexcli", "eclipse:test", str(result_file),
+            {}, {"token_cortex": "token", "access_cortex": "id"}, None, False,
+        )
+
+    assert result == str(result_file)
+    saved_report = json.loads(result_file.read_text())
+    assert {key: value for key, value in saved_report.items() if key != "results"} == raw_report
+    image = saved_report["results"][0]
+    assert image["id"] == "sha256:example"
+    assert image["name"] == "eclipse:test"
+    assert len(image["vulnerabilities"]) == int(has_vulnerabilities)
+    deserializer = CortexDeserealizator()
+    findings = deserializer.get_list_findings(result)
+    contexts = deserializer.get_container_context_from_results(result)
+    assert len(findings) == len(contexts) == int(has_vulnerabilities)
+    if has_vulnerabilities:
+        vulnerability = image["vulnerabilities"][0]
+        assert vulnerability["id"] == "CVE-2026-85091"
+        assert vulnerability["packageName"] == "zlib"
+        assert vulnerability["packageVersion"] == "1.3.2-r0"
+        assert vulnerability["severity"] == "high"
+        assert vulnerability["cvss"] == 7.4
+        assert vulnerability["vector"] == xdm_finding["xdm.finding.normalized_fields"]["xdm.vulnerability.cvss_vector"]
+        assert vulnerability["link"] == "https://example.test/CVE-2026-85091"
+        assert vulnerability["status"] == "fixed in 1.3.2-r1"
+        assert vulnerability["publishedDate"] == "2026-09-03T13:06:20+00:00"
+        assert vulnerability["discoveredDate"] == "2026-11-30T22:01:12.303000+00:00"
+        assert findings[0].id == "CVE-2026-85091"
+        assert contexts[0].fixed_version == "1.3.2-r1"
+
+
+def test_scan_image_rejects_unsupported_report(tmp_path):
+    result_file = tmp_path / "scan.json"
+    with patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.subprocess.run",
+        return_value=Mock(stdout='{"unexpected": []}', stderr=""),
+    ), patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.logger"
+    ) as logger:
+        result = CortexCloudManagerScan().scan_image(
+            "/tmp/cortexcli", "eclipse:test", str(result_file),
+            {}, {"token_cortex": "token", "access_cortex": "id"}, None, False,
+        )
+
+    assert result is None
+    assert not result_file.exists()
+    assert "Unsupported Cortex Cloud" in str(logger.error.call_args.args[1])
 
 
 @pytest.mark.parametrize(

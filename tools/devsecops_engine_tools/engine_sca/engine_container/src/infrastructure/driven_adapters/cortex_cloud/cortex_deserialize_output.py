@@ -72,7 +72,8 @@ def _is_vulnerability(value):
 def _find_vulnerabilities(value, found):
     if isinstance(value, dict):
         if isinstance(value.get("xdm.finding.normalized_fields"), dict):
-            found.append(_from_xdm_finding(value))
+            if value["xdm.finding.normalized_fields"].get("xdm.vulnerability.cve_id"):
+                found.append(_from_xdm_finding(value))
             return
         if _is_vulnerability(value):
             found.append(value)
@@ -84,14 +85,15 @@ def _find_vulnerabilities(value, found):
             _find_vulnerabilities(nested, found)
 
 
-def _normalize_cortex_output(path_file_results):
-    with open(path_file_results, "r", encoding="utf-8") as result_file:
-        data = json.load(result_file)
+def normalize_cortex_output(data):
     if not isinstance(data, dict) or not any(
         key in data
         for key in ("scannersResults", "results", "vulnerabilities", "findings", "analysis")
     ):
         raise ValueError("Unsupported Cortex Cloud scan result format")
+
+    if "results" in data:
+        return data
 
     vulnerabilities = []
     _find_vulnerabilities(data, vulnerabilities)
@@ -102,12 +104,18 @@ def _normalize_cortex_output(path_file_results):
     return {
         "results": [
             {
+                "id": data.get("image_id", ""),
                 "name": target_image,
                 "distro": distro,
                 "vulnerabilities": [_normalize_vulnerability(item) for item in vulnerabilities],
             }
         ]
     }
+
+
+def _normalize_cortex_output(path_file_results):
+    with open(path_file_results, "r", encoding="utf-8") as result_file:
+        return normalize_cortex_output(json.load(result_file))
 
 
 class CortexDeserealizator:

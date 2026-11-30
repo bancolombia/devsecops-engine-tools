@@ -143,6 +143,8 @@ Main configuration file that defines scanning behavior, tool versions, and secur
 ##### Cortex Cloud Scan Output
 - Cortex CLI may print update notices before the `<SCAN_INTRO_START>` / `<SCAN_INTRO_END>` block. The engine discards this entire prefix before parsing the JSON report.
 - Plain JSON reports without an introduction are also supported. Missing or malformed JSON remains a scan-results error, not evidence that the image has no findings.
+- The saved report retains the original Cortex fields and adds `results[].vulnerabilities[]` using the shared Prisma-compatible normalization. Vultracker/DefectDojo imports this report with the `Twistlock Image Scan` parser; mapping the scanner name alone does not make the native Cortex JSON compatible.
+- Only XDM findings with a vulnerability identifier are converted to vulnerability records; malware and secret findings are not imported as vulnerabilities by this mapping.
 
 ##### SBOM (Software Bill of Materials) Configuration
 - **ENABLED**: Boolean flag to enable/disable SBOM generation
