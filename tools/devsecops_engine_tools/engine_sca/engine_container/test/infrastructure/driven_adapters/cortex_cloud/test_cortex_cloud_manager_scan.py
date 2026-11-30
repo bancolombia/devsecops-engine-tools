@@ -2,8 +2,11 @@ import json
 import subprocess
 from unittest.mock import Mock, patch
 
+import pytest
+
 from devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan import (
     CortexCloudManagerScan,
+    extract_scan_json,
 )
 
 
@@ -131,9 +134,18 @@ def test_run_tool_container_sca_requires_cortex_secrets():
             raise AssertionError("Missing Cortex credentials should be rejected")
     download.assert_not_called()
 
-def test_scan_image_ignores_scan_intro_block(tmp_path):
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "",
+        "\u200cUpdate available: CortexCLI 0.37.0 \u2192 0.111.0\u200c\n\n"
+        "To update, run:\n"
+        'crtx_resp=$(curl --fail "https://cortex.example.test/download-link")\n\n',
+    ],
+)
+def test_scan_image_ignores_scan_intro_block(tmp_path, prefix):
     result_file = tmp_path / "scan.json"
-    stdout = (
+    stdout = prefix + (
         '<SCAN_INTRO_START>{"imageName":"eclipse:test"}<SCAN_INTRO_END>\n'
         '{"asset_name":"eclipse:test","analysis":[]}'
     )
@@ -153,3 +165,15 @@ def test_scan_image_ignores_scan_intro_block(tmp_path):
 
     assert result == str(result_file)
     assert json.loads(result_file.read_text()) == {"asset_name": "eclipse:test", "analysis": []}
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        "Update available\n<SCAN_INTRO_START>{}<SCAN_INTRO_END>\n",
+        'Update available\n<SCAN_INTRO_START>{}<SCAN_INTRO_END>\n{"asset_name":',
+    ],
+)
+def test_extract_scan_json_rejects_missing_or_invalid_report(stdout):
+    with pytest.raises(json.JSONDecodeError):
+        extract_scan_json(stdout)

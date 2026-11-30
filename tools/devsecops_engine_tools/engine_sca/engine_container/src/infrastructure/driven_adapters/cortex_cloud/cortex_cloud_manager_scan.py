@@ -18,11 +18,11 @@ from devsecops_engine_tools.engine_utilities.utils.logger_info import MyLogger
 logger = MyLogger.__call__(**settings.SETTING_LOGGER).get_logger()
 
 
-SCAN_INTRO_PATTERN = re.compile(r"<SCAN_INTRO_START>.*?<SCAN_INTRO_END>", re.DOTALL)
+SCAN_INTRO_PATTERN = re.compile(r"\A.*?<SCAN_INTRO_START>.*?<SCAN_INTRO_END>", re.DOTALL)
 
 
 def extract_scan_json(stdout):
-    # cortexcli prefixes the JSON report with an intro block delimited by markers.
+    # Discard CLI notices before the intro as well as the intro itself.
     return json.loads(SCAN_INTRO_PATTERN.sub("", stdout).strip())
 
 

@@ -140,6 +140,10 @@ Main configuration file that defines scanning behavior, tool versions, and secur
 - **VULN_TYPE**: Types of vulnerabilities to scan (`"all"` for comprehensive scanning)
 - **IGNORE_UNFIXED**: Boolean flag to ignore vulnerabilities without available fixes
 
+##### Cortex Cloud Scan Output
+- Cortex CLI may print update notices before the `<SCAN_INTRO_START>` / `<SCAN_INTRO_END>` block. The engine discards this entire prefix before parsing the JSON report.
+- Plain JSON reports without an introduction are also supported. Missing or malformed JSON remains a scan-results error, not evidence that the image has no findings.
+
 ##### SBOM (Software Bill of Materials) Configuration
 - **ENABLED**: Boolean flag to enable/disable SBOM generation
 - **BRANCH_FILTER**: Array of branch names that trigger SBOM generation (e.g., `["trunk", "main"]`)
