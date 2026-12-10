@@ -4,8 +4,11 @@ from time import (
 from secrets import (
     token_hex
 )
-from authlib.jose import (
+from joserfc import (
     jwt
+)
+from joserfc.jwk import (
+    import_key
 )
 from devsecops_engine_tools.engine_dast.src.domain.model.gateways.authentication_gateway import (
     AuthenticationGateway,
@@ -61,7 +64,20 @@ class JwtObject(AuthenticationGateway):
             .replace("-----END\nRSA\nPRIVATE\nKEY-----", "-----END RSA PRIVATE KEY-----")
             .replace("\\n", "\n")
         )
-        self.jwt_token = jwt.encode(self.header, self.payload, self.private_key).decode(
-            "utf-8"
+        self.jwt_token = jwt.encode(
+            self.header,
+            self.payload,
+            import_key(self.private_key, self._key_type()),
+            algorithms=[self.algorithm],
         )
         return self.header_name, self.jwt_token
+
+    def _key_type(self) -> str:
+        alg = self.algorithm or ""
+        if alg.startswith("ES"):
+            return "EC"
+        if alg == "EdDSA":
+            return "OKP"
+        if alg.startswith("HS"):
+            return "oct"
+        return "RSA"
