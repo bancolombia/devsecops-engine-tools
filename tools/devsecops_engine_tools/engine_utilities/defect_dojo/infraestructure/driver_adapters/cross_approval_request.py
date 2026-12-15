@@ -21,7 +21,7 @@ class CrossApprovalRequestRestConsumer:
         self.__session = session._instance
 
     def get_cross_approval_requests(self) -> CrossApprovalRequestList:
-        """Fetch approved requests using the configured scheme for every page."""
+        """Fetch approved requests using the configured scheme for every page. """
         url = f"{self.__host}/api/v2/crossapproval_requests/"
         scheme = urlsplit(url).scheme
         headers = {
