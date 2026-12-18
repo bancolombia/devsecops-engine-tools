@@ -28,6 +28,9 @@ def test_run_tool_container_sca_uses_secret_manager_credentials_and_remote_versi
         "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.download_cortexcli",
         return_value="/tmp/cortexcli",
     ) as download, patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.ensure_hyperscan",
+        side_effect=RuntimeError("libhyperscan5 is required"),
+    ) as ensure_hyperscan, patch(
         "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.subprocess.run",
         return_value=Mock(stdout=json.dumps(scan_output), stderr=""),
     ) as run:
@@ -45,6 +48,7 @@ def test_run_tool_container_sca_uses_secret_manager_credentials_and_remote_versi
         )
 
     download.assert_called_once_with("0.37.0")
+    ensure_hyperscan.assert_called_once_with()
     assert run.call_args.args[0] == [
         "/tmp/cortexcli",
         "--api-base-url",
@@ -92,6 +96,8 @@ def test_run_tool_container_sca_writes_base_image_for_cortex_exclusions(tmp_path
     with patch(
         "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.download_cortexcli",
         return_value="/tmp/cortexcli",
+    ), patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.ensure_hyperscan",
     ), patch.object(manager, "scan_image", side_effect=fake_scan):
         manager.run_tool_container_sca(
             {}, {"token_cortex": "token", "access_cortex": "id"}, None,

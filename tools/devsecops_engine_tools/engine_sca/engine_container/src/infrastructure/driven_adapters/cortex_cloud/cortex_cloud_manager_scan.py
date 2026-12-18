@@ -13,7 +13,10 @@ from devsecops_engine_tools.engine_utilities.sbom.deserealizator import (
     get_list_component,
 )
 from devsecops_engine_tools.engine_utilities import settings
-from devsecops_engine_tools.engine_utilities.utils.cortexcli_utils import download_cortexcli
+from devsecops_engine_tools.engine_utilities.utils.cortexcli_utils import (
+    download_cortexcli,
+    ensure_hyperscan,
+)
 from devsecops_engine_tools.engine_utilities.utils.logger_info import MyLogger
 from devsecops_engine_tools.engine_utilities.utils.palo_alto_utils import (
     write_palo_alto_base_image,
@@ -155,6 +158,10 @@ class CortexCloudManagerScan(ToolGateway):
         if not secret_tool or not secret_tool.get("token_cortex") or not secret_tool.get("access_cortex"):
             raise ValueError("Cortex Cloud credentials are missing from Secret Manager")
         file_path = download_cortexcli(version)
+        try:
+            ensure_hyperscan()
+        except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+            logger.warning("Could not install libhyperscan5 automatically: %s", error)
         image_scanned = self.scan_image(
             file_path,
             image_name,
