@@ -1,4 +1,4 @@
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from devsecops_engine_tools.engine_utilities.defect_dojo.domain.models.cross_approval_request import (
     CrossApprovalRequestList,
@@ -21,7 +21,9 @@ class CrossApprovalRequestRestConsumer:
         self.__session = session._instance
 
     def get_cross_approval_requests(self) -> CrossApprovalRequestList:
+        """Fetch approved requests using the configured scheme for every page. """
         url = f"{self.__host}/api/v2/crossapproval_requests/"
+        scheme = urlsplit(url).scheme
         headers = {
             "Authorization": f"Token {self.__token}",
             "Accept": "application/json",
@@ -38,6 +40,7 @@ class CrossApprovalRequestRestConsumer:
             requests = CrossApprovalRequestList.from_dict(response_data)
             while response_data.get("next"):
                 next_url = urljoin(url, response_data["next"])
+                next_url = urlsplit(next_url)._replace(scheme=scheme).geturl()
                 response = self.__session.get(
                     next_url, headers=headers, verify=VERIFY_CERTIFICATE
                 )
