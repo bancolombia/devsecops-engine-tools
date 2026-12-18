@@ -19,6 +19,11 @@ from devsecops_engine_tools.engine_utilities.sbom.deserealizator import (
 from devsecops_engine_tools.engine_utilities.utils.logger_info import MyLogger
 from devsecops_engine_tools.engine_utilities import settings
 from devsecops_engine_tools.engine_utilities.twistcli_utils.twistcli_utils import download_twistcli
+from devsecops_engine_tools.engine_utilities.utils.palo_alto_utils import (
+    extract_fixed_version,
+    get_palo_alto_context,
+    write_palo_alto_base_image,
+)
 
 logger = MyLogger.__call__(**settings.SETTING_LOGGER).get_logger()
 
@@ -141,59 +146,16 @@ class PrismaCloudManagerScan(ToolGateway):
         cross_approval_exclusions=None,
     ):
         try:
-            with open(result_file, "r") as file:
-                data = json.load(file)
-
-            prisma_exclusions = list(
-                exclusions_data.get("All", {}).get("PRISMA", [])
+            write_palo_alto_base_image(
+                result_file,
+                base_image,
+                exclusions_data,
+                remoteconfig,
+                "PRISMA",
+                cross_approval_exclusions,
             )
-            base_image_list = base_image[0][0] if base_image and base_image[0][0] else []
-            key_image_exception = (
-                remoteconfig.get("GET_IMAGE_BASE", {})
-                .get("LABEL_KEYS", {})
-                .get("key_image_exception", "x86.image.name")
-            )
-            for exclusion in cross_approval_exclusions or []:
-                prisma_exclusions.append(
-                    {
-                        "id": exclusion.id,
-                        key_image_exception: exclusion.check_in_desc,
-                    }
-                )
-
-            modified = self._apply_base_image_exclusions(
-                data, prisma_exclusions, base_image_list, key_image_exception
-            )
-
-            if modified:
-                with open(result_file, "w") as file:
-                    json.dump(data, file, indent=4)
         except subprocess.CalledProcessError as e:
              logger.error(f"Error during write image base of {base_image}: {e.stderr}")
-
-    def _apply_base_image_exclusions(self, data, prisma_exclusions, base_image_list, key_image_exception):
-        modified = False
-        for result in data.get("results", []):
-            for vulnerability in result.get("vulnerabilities", []):
-                if self._matches_base_image_exclusion(
-                    vulnerability, prisma_exclusions, base_image_list, key_image_exception
-                ):
-                    vulnerability["baseImage"] = str(base_image_list) if base_image_list else ""
-                    modified = True
-        return modified
-
-    def _matches_base_image_exclusion(self, vulnerability, prisma_exclusions, base_image_list, key_image_exception):
-        for exclusion in prisma_exclusions:
-            if vulnerability.get("id") != exclusion.get("id"):
-                continue
-            exclusion_images = exclusion.get(key_image_exception, [])
-            if any(
-                b_image.startswith(ex_image)
-                for b_image in base_image_list
-                for ex_image in exclusion_images
-            ):
-                return True
-        return False
             
     def _generate_sbom(self, image_scanned, remoteconfig, prisma_key, image_name):
 
@@ -338,64 +300,8 @@ class PrismaCloudManagerScan(ToolGateway):
         return image_scanned, sbom_components
 
     def get_container_context_from_results(self, path_file_results: str) -> List[ContextContainer]:
-        SEVERITY_MAP = {
-            "unimportant": "low",
-            "unassigned": "low",
-            "negligible": "low",
-            "not yet assigned": "low",
-            "low": "low",
-            "medium": "medium",
-            "moderate": "medium",
-            "high": "high",
-            "important": "high",
-            "critical": "critical",
-        }
-
-        context_container_list = []
-
-        with open(path_file_results, "rb") as file:
-            image_object = file.read()
-            json_data = json.loads(image_object)
-
-        results = json_data.get("results", [])
-
-        for result in results:
-            target_image = result.get("name") or result.get("id", "unknown")
-            os_type = result.get("distro", "unknown")
-            vulnerabilities = result.get("vulnerabilities", [])
-
-            for vul in vulnerabilities:
-                status = vul.get("status", "unknown")
-                link = vul.get("link")
-                context_container = ContextContainer(
-                    cve_id=vul.get("id", "unknown"),
-                    cwe_id=vul.get("cwe", "unknown"),
-                    vendor_id=vul.get("vendorId", "unknown"),
-                    severity=SEVERITY_MAP.get(
-                        vul.get("severity", "").lower(), vul.get("severity", "unknown")
-                    ),
-                    vulnerability_status=status,
-                    target_image=target_image,
-                    package_name=vul.get("packageName", "unknown"),
-                    installed_version=vul.get("packageVersion", "unknown"),
-                    fixed_version=self._extract_fixed_version(status),
-                    cvss_score=vul.get("cvss"),
-                    cvss_vector=vul.get("vector", "unknown"),
-                    description=vul.get("description", "unknown").replace("\n", ""),
-                    os_type=os_type,
-                    layer_digest=result.get("id", "unknown"),
-                    published_date=vul.get("publishedDate"),
-                    last_modified_date=vul.get("discoveredDate", "unknown"),
-                    references=[link] if link else "unknown",
-                    source_tool="PrismaCloud",
-                )
-                context_container_list.append(context_container)
-
-        return context_container_list
+        return get_palo_alto_context(path_file_results, "PrismaCloud")
 
     def _extract_fixed_version(self, status: str) -> str:
         """Extract fixed version from Prisma status like 'fixed in 1.2.3'."""
-        prefix = "fixed in "
-        if isinstance(status, str) and status.lower().startswith(prefix):
-            return status[len(prefix):].strip()
-        return "unknown"
+        return extract_fixed_version(status)
