@@ -1,5 +1,7 @@
 import hashlib
 import io
+import os
+import stat
 import tarfile
 import zipfile
 from unittest.mock import Mock, patch
@@ -41,6 +43,8 @@ def test_download_public_release(
     ) as get:
         binary_path = download_cortexcli(version)
         assert tmp_path.joinpath(binary_path).read_bytes() == b"binary"
+        if os.name == "posix":
+            assert stat.S_IMODE(os.stat(binary_path).st_mode) == 0o700
         assert get.call_args_list[1].args[0].endswith(asset)
         assert get.call_args_list[1].kwargs == {"timeout": 60}
         assert download_cortexcli(version.removeprefix("v")) == binary_path
@@ -95,8 +99,28 @@ def _patch_hyperscan_environment(installed=False, euid=0, release=UBUNTU_RELEASE
 @pytest.mark.parametrize("euid,expected_prefix", [(0, []), (1000, ["sudo", "-n"])])
 def test_ensure_hyperscan_installs_from_official_ubuntu_sources(euid, expected_prefix):
     patches = _patch_hyperscan_environment(euid=euid)
+    observed_permissions = []
+    observed_sources = []
+
+    def inspect_apt_command(command, **kwargs):
+        sources_option = next(
+            (option for option in command if option.startswith("Dir::Etc::sourcelist=")),
+            None,
+        )
+        if sources_option is None:
+            return
+        sources_file = sources_option.split("=", 1)[1]
+        with open(sources_file, encoding="utf-8") as source_file:
+            observed_sources.append(source_file.read())
+        observed_permissions.append(
+            (
+                stat.S_IMODE(os.stat(os.path.dirname(sources_file)).st_mode),
+                stat.S_IMODE(os.stat(sources_file).st_mode),
+            )
+        )
+
     with patches[0], patches[1], patches[2], patches[3], patches[4], patch.object(
-        cortexcli_utils.subprocess, "run"
+        cortexcli_utils.subprocess, "run", side_effect=inspect_apt_command
     ) as run:
         ensure_hyperscan()
 
@@ -107,6 +131,9 @@ def test_ensure_hyperscan_installs_from_official_ubuntu_sources(euid, expected_p
     assert "Dir::Etc::sourceparts=-" in commands[0]
     assert commands[1][-1] == "libhyperscan5"
     assert all(call.kwargs["check"] for call in run.call_args_list)
+    assert observed_permissions == [(0o700, 0o600), (0o700, 0o600)]
+    assert len(observed_sources) == 2
+    assert all("https://" in source and "http://" not in source for source in observed_sources)
 
 
 def test_ensure_hyperscan_skips_when_library_is_present():

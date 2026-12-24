@@ -9,30 +9,53 @@ from devsecops_engine_tools.engine_utilities.utils.palo_alto_utils import (
     get_palo_alto_findings_from_data,
 )
 
+XDM_NORMALIZED_FIELDS = "xdm.finding.normalized_fields"
+
+
+def _first_truthy_value(data, *keys, default=None):
+    for key in keys:
+        value = data.get(key)
+        if value:
+            return value
+    return default
+
 
 def _normalize_vulnerability(vulnerability):
-    fix_versions = vulnerability.get("fixVersions") or vulnerability.get("fixedVersions") or []
+    fix_versions = _first_truthy_value(vulnerability, "fixVersions", "fixedVersions", default=[])
     if isinstance(fix_versions, str):
         fix_versions = [fix_versions]
     fixed_version = ", ".join(str(version) for version in fix_versions) or "unknown"
-    status = vulnerability.get("status") or vulnerability.get("vulnerabilityStatus")
+    status = _first_truthy_value(vulnerability, "status", "vulnerabilityStatus")
     if not status and fixed_version != "unknown":
         status = f"fixed in {fixed_version}"
 
     return {
-        "id": vulnerability.get("cveId") or vulnerability.get("vulnerabilityId") or vulnerability.get("id", "unknown"),
-        "cwe": vulnerability.get("cweId") or vulnerability.get("cwe", "unknown"),
+        "id": _first_truthy_value(
+            vulnerability, "cveId", "vulnerabilityId", "id", default=vulnerability.get("id", "unknown")
+        ),
+        "cwe": _first_truthy_value(vulnerability, "cweId", "cwe", default=vulnerability.get("cwe", "unknown")),
         "vendorId": vulnerability.get("vendorId", "unknown"),
         "severity": vulnerability.get("severity", "unknown"),
-        "status": status or "unknown",
-        "link": vulnerability.get("link") or vulnerability.get("url"),
-        "cvss": vulnerability.get("cvss") or vulnerability.get("cvssScore"),
-        "vector": vulnerability.get("vector") or vulnerability.get("cvssVector", "unknown"),
+        "status": status if status else "unknown",
+        "link": _first_truthy_value(vulnerability, "link", "url", default=vulnerability.get("url")),
+        "cvss": _first_truthy_value(vulnerability, "cvss", "cvssScore", default=vulnerability.get("cvssScore")),
+        "vector": _first_truthy_value(
+            vulnerability, "vector", "cvssVector", default=vulnerability.get("cvssVector", "unknown")
+        ),
         "description": vulnerability.get("description", "unknown"),
-        "packageName": vulnerability.get("packageName") or vulnerability.get("package", "unknown"),
-        "packageVersion": vulnerability.get("packageVersion") or vulnerability.get("installedVersion", "unknown"),
+        "packageName": _first_truthy_value(
+            vulnerability, "packageName", "package", default=vulnerability.get("package", "unknown")
+        ),
+        "packageVersion": _first_truthy_value(
+            vulnerability,
+            "packageVersion",
+            "installedVersion",
+            default=vulnerability.get("installedVersion", "unknown"),
+        ),
         "publishedDate": vulnerability.get("publishedDate") or "",
-        "discoveredDate": vulnerability.get("discoveredDate") or vulnerability.get("lastModifiedDate"),
+        "discoveredDate": _first_truthy_value(
+            vulnerability, "discoveredDate", "lastModifiedDate", default=vulnerability.get("lastModifiedDate")
+        ),
         "layerInstruction": vulnerability.get("layerInstruction", ""),
         "packagePath": vulnerability.get("packagePath", ""),
         "type": vulnerability.get("type", ""),
@@ -47,7 +70,7 @@ def _epoch_to_iso(value, milliseconds=False):
 
 
 def _from_xdm_finding(finding):
-    fields = finding["xdm.finding.normalized_fields"]
+    fields = finding[XDM_NORMALIZED_FIELDS]
     module_finding_parts = finding.get("module_finding_id", "").split(" | ")
     package_path = module_finding_parts[1].strip() if len(module_finding_parts) > 2 else ""
     layer_id = fields.get("xdm.software_package.layer_id")
@@ -79,17 +102,22 @@ def _is_vulnerability(value):
     return has_identifier and has_package
 
 
+def _find_in_dict(value, found):
+    normalized_fields = value.get(XDM_NORMALIZED_FIELDS)
+    if isinstance(normalized_fields, dict):
+        if normalized_fields.get("xdm.vulnerability.cve_id"):
+            found.append(_from_xdm_finding(value))
+        return
+    if _is_vulnerability(value):
+        found.append(value)
+        return
+    for nested in value.values():
+        _find_vulnerabilities(nested, found)
+
+
 def _find_vulnerabilities(value, found):
     if isinstance(value, dict):
-        if isinstance(value.get("xdm.finding.normalized_fields"), dict):
-            if value["xdm.finding.normalized_fields"].get("xdm.vulnerability.cve_id"):
-                found.append(_from_xdm_finding(value))
-            return
-        if _is_vulnerability(value):
-            found.append(value)
-            return
-        for nested in value.values():
-            _find_vulnerabilities(nested, found)
+        _find_in_dict(value, found)
     elif isinstance(value, list):
         for nested in value:
             _find_vulnerabilities(nested, found)

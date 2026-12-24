@@ -48,19 +48,17 @@ def ensure_hyperscan():
     sources = "".join(
         f"deb [signed-by={keyring}] {url} {suite} main universe\n"
         for url, suite in (
-            ("http://archive.ubuntu.com/ubuntu", codename),
-            ("http://archive.ubuntu.com/ubuntu", f"{codename}-updates"),
-            ("http://security.ubuntu.com/ubuntu", f"{codename}-security"),
+            ("https://archive.ubuntu.com/ubuntu", codename),
+            ("https://archive.ubuntu.com/ubuntu", f"{codename}-updates"),
+            ("https://security.ubuntu.com/ubuntu", f"{codename}-security"),
         )
     )
     with tempfile.TemporaryDirectory() as directory:
-        os.chmod(directory, 0o755)
         lists_directory = os.path.join(directory, "lists")
         os.makedirs(os.path.join(lists_directory, "partial"))
-        sources_file = os.path.join(directory, "ubuntu.list")
-        with open(sources_file, "w", encoding="utf-8") as file:
+        descriptor, sources_file = tempfile.mkstemp(prefix="ubuntu-", suffix=".list", dir=directory)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
             file.write(sources)
-        os.chmod(sources_file, 0o644)
         options = [
             "-o", f"Dir::Etc::sourcelist={sources_file}",
             "-o", "Dir::Etc::sourceparts=-",
@@ -134,5 +132,5 @@ def download_cortexcli(version):
     os.makedirs(directory, exist_ok=True)
     with open(binary_path, "wb") as executable:
         executable.write(binary)
-    os.chmod(binary_path, 0o755)
+    os.chmod(binary_path, 0o700)
     return binary_path

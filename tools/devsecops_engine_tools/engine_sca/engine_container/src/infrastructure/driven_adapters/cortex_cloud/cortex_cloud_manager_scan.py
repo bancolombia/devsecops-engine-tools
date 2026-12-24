@@ -1,5 +1,4 @@
 import json
-import re
 import subprocess
 
 from devsecops_engine_tools.engine_sca.engine_container.src.domain.model.gateways.tool_gateway import (
@@ -25,12 +24,14 @@ from devsecops_engine_tools.engine_utilities.utils.palo_alto_utils import (
 logger = MyLogger.__call__(**settings.SETTING_LOGGER).get_logger()
 
 
-SCAN_INTRO_PATTERN = re.compile(r"\A.*?<SCAN_INTRO_START>.*?<SCAN_INTRO_END>", re.DOTALL)
-
-
 def extract_scan_json(stdout):
     # Discard CLI notices before the intro as well as the intro itself.
-    return json.loads(SCAN_INTRO_PATTERN.sub("", stdout).strip())
+    intro_start = stdout.find("<SCAN_INTRO_START>")
+    if intro_start >= 0:
+        intro_end = stdout.find("<SCAN_INTRO_END>", intro_start + len("<SCAN_INTRO_START>"))
+        if intro_end >= 0:
+            stdout = stdout[intro_end + len("<SCAN_INTRO_END>") :]
+    return json.loads(stdout.strip())
 
 
 class CortexCloudManagerScan(ToolGateway):
