@@ -17,7 +17,7 @@ from devsecops_engine_tools.engine_core.src.domain.model.gateway.printer_table_g
     PrinterTableGateway,
 )
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import timedelta, datetime
 import pytz
 
@@ -122,18 +122,19 @@ class BreakBuild:
         findings_excluded_list = []
         findings_without_exclusions_list = []
         image_to_scan = args.get("image_to_scan", "")
+        exclusions_by_id = self._group_by_id(exclusions)
 
         for item in findings_list:
-            checks = [
-                (
-                    exclusion,
-                    self._exclusion_match_details(
-                        item, exclusion, args, base_image_names
-                    ),
-                )
-                for exclusion in exclusions
-            ]
             if debug:
+                checks = [
+                    (
+                        exclusion,
+                        self._exclusion_match_details(
+                            item, exclusion, args, base_image_names
+                        ),
+                    )
+                    for exclusion in exclusions
+                ]
                 candidates = [
                     {
                         "exclusion_id": exclusion.id,
@@ -161,12 +162,27 @@ class BreakBuild:
                     candidates,
                 )
 
-            if any(details["matched"] for _, details in checks):
+            if any(
+                self._matches_exclusion(item, exclusion, args, base_image_names)
+                for exclusion in exclusions_by_id.get(str(item.id), [])
+            ):
                 findings_excluded_list.append(item)
             else:
                 findings_without_exclusions_list.append(item)
 
         return findings_excluded_list, findings_without_exclusions_list
+
+    @staticmethod
+    def _group_by_id(exclusions):
+        """
+        Groups the exclusions by id, in their original order, so a finding is only
+        compared with the ones that can match it. The key is a string because an id
+        can come without a value that works as a key (Trufflehog defaults to a dict).
+        """
+        exclusions_by_id = defaultdict(list)
+        for exclusion in exclusions:
+            exclusions_by_id[str(exclusion.id)].append(exclusion)
+        return exclusions_by_id
 
     @staticmethod
     def _matches_exclusion(item, exclusion, args, base_image_names=None):
@@ -407,10 +423,11 @@ class BreakBuild:
         model = break_build_manager.get("MODEL", "severity")
         if findings_excluded_list:
             exclusions_list = []
+            exclusions_by_id = self._group_by_id(exclusions)
             for item in findings_excluded_list:
                 matching_exclusions = [
                     exclusion
-                    for exclusion in exclusions
+                    for exclusion in exclusions_by_id.get(str(item.id), [])
                     if self._matches_exclusion(
                         item, exclusion, args, base_image_names
                     )
