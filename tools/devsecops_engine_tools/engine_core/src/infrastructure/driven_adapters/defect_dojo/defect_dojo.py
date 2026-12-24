@@ -63,6 +63,7 @@ class DefectDojoPlatform(VulnerabilityManagementGateway):
         "CHECKOV": "Checkov Scan",
         "CONFTEST": "Conftest Scan",
         "PRISMA": "Twistlock Image Scan",
+        "CORTEX": "Twistlock Image Scan",
         "XRAY": "JFrog Xray On Demand Binary Scan",
         "TRUFFLEHOG": "Trufflehog Scan",
         "TRIVY": "Trivy Scan",

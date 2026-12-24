@@ -113,6 +113,7 @@ def get_inputs_from_cli(args):
             "trufflehog",
             "gitleaks",
             "prisma",
+            "cortex",
             "trivy",
             "xray",
             "dependency_check",
@@ -207,7 +208,10 @@ def get_inputs_from_cli(args):
     parser.add_argument(
         "--token_engine_container",
         required=False,
-        help="Token to execute engine_container if is necessary, accesskey:secretkey",
+        help=(
+            "Credentials for engine_container: Prisma accesskey:secretkey or "
+            "Cortex API_KEY_ID:API_KEY."
+        ),
     )
     parser.add_argument(
         "--token_engine_dependencies",
@@ -283,7 +287,7 @@ def get_inputs_from_cli(args):
     TOOLS = {
         "engine_iac": ["checkov", "kics", "kubescape", "conftest"],
         "engine_secret": ["trufflehog", "gitleaks", "all_tools"],
-        "engine_container": ["prisma", "trivy"],
+        "engine_container": ["prisma", "cortex", "trivy"],
         "engine_dependencies": ["xray", "dependency_check", "trivy"],
         "engine_license": ["cdxgen"],
         "engine_code": ["bearer", "kiuwan"],
