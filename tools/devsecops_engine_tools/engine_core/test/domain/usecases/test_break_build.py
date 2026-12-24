@@ -393,6 +393,141 @@ class BreakBuildTests(unittest.TestCase):
                 self.assertEqual(rows[0]["create_date"], "03092024")
                 self.assertEqual(rows[0]["reason"], "Not Apply - Mocks Folder")
 
+    def _finding(self, id, where="package:1.0", severity="high"):
+        return Mock(
+            id=id,
+            where=where,
+            severity=severity,
+            module="engine_container",
+            requirements="",
+            priority=None,
+        )
+
+    def _report(self, excluded, exclusions, args):
+        self.break_build._handle_exclusions(
+            excluded, exclusions, {"MODEL": "severity"}, args
+        )
+        return self.printer_table_gateway.print_table_exclusions.call_args.args[0]
+
+    def test_findings_are_only_compared_with_the_exclusions_of_their_id(self):
+        findings = [self._finding(f"CVE-{number}") for number in range(4)]
+        exclusions = [
+            Exclusions(id=f"CVE-{number}", severity="high") for number in range(2, 9)
+        ]
+
+        with patch.object(
+            BreakBuild,
+            "_exclusion_match_details",
+            side_effect=BreakBuild._exclusion_match_details,
+        ) as match_details:
+            excluded, remaining = self.break_build._filter_findings(
+                findings, exclusions, {}
+            )
+            compared_by_filter = [
+                (call.args[0].id, call.args[1].id)
+                for call in match_details.call_args_list
+            ]
+            match_details.reset_mock()
+            rows = self._report(excluded, exclusions, {})
+            compared_by_report = [
+                (call.args[0].id, call.args[1].id)
+                for call in match_details.call_args_list
+            ]
+
+        self.assertEqual(excluded, findings[2:])
+        self.assertEqual(remaining, findings[:2])
+        self.assertEqual([row["id"] for row in rows], ["CVE-2", "CVE-3"])
+        same_id = [("CVE-2", "CVE-2"), ("CVE-3", "CVE-3")]
+        self.assertEqual(compared_by_filter, same_id)
+        self.assertEqual(compared_by_report, same_id)
+
+    def test_every_exclusion_of_an_id_is_checked(self):
+        finding = self._finding("CVE-1")
+        matching = Exclusions(id="CVE-1", severity="high", reason="Matches")
+        others = [
+            Exclusions(id="CVE-1", severity="low"),
+            Exclusions(id="CVE-1", severity="high", where="another-package"),
+        ]
+
+        for position in range(3):
+            exclusions = others[:position] + [matching] + others[position:]
+            with self.subTest(position=position):
+                excluded, remaining = self.break_build._filter_findings(
+                    [finding], exclusions, {}
+                )
+                self.assertEqual(excluded, [finding])
+                self.assertEqual(remaining, [])
+                rows = self._report(excluded, exclusions, {})
+                self.assertEqual([row["reason"] for row in rows], ["Matches"])
+
+        excluded, remaining = self.break_build._filter_findings([finding], others, {})
+        self.assertEqual(excluded, [])
+        self.assertEqual(remaining, [finding])
+
+    def test_exclusion_report_keeps_the_first_of_two_equal_expirations(self):
+        finding = self._finding("CVE-1")
+        first, second = (
+            Exclusions(
+                id="CVE-1", severity="high", expired_date="31122026", reason=reason
+            )
+            for reason in ("First", "Second")
+        )
+
+        rows = self._report([finding], [first, second], {})
+        self.assertEqual([row["reason"] for row in rows], ["First"])
+        rows = self._report([finding], [second, first], {})
+        self.assertEqual([row["reason"] for row in rows], ["Second"])
+
+    def test_diagnostics_include_exclusions_of_other_ids_for_the_same_image(self):
+        image = "registry.example/image:tag"
+        finding = self._finding("CVE-1")
+        exclusions = [
+            Exclusions(id="CVE-1", severity="low"),
+            Exclusions(id="CVE-2", severity="high", **{"x86.image.name": [image]}),
+            Exclusions(id="CVE-3", severity="high", **{"x86.image.name": ["other"]}),
+        ]
+        args = {"module": "engine_container", "image_to_scan": image}
+
+        for debug in (False, True):
+            with self.subTest(debug=debug), patch(
+                "devsecops_engine_tools.engine_core.src.domain.usecases.break_build.logger.info"
+            ) as logger_info:
+                excluded, remaining = self.break_build._filter_findings(
+                    [finding], exclusions, args, debug=debug
+                )
+                self.assertEqual(excluded, [])
+                self.assertEqual(remaining, [finding])
+                self.assertEqual(logger_info.call_count, int(debug))
+                if debug:
+                    _, _, _, checked, candidates = logger_info.call_args.args
+                    self.assertEqual(checked, 3)
+                    self.assertEqual(
+                        [candidate["exclusion_id"] for candidate in candidates],
+                        ["CVE-1", "CVE-2"],
+                    )
+
+    def test_ids_that_are_not_strings_are_compared_by_value(self):
+        for finding_id, exclusion_id, matches in [
+            ({}, "CVE-1", False),
+            ({}, "{}", False),
+            ("CVE-1", ["CVE-1", "CVE-2"], False),
+            ("7", 7, False),
+            (7, 7, True),
+            (None, None, True),
+            (None, "None", False),
+            ("", "", True),
+        ]:
+            with self.subTest(finding=finding_id, exclusion=exclusion_id):
+                finding = self._finding(finding_id)
+                exclusions = [Exclusions(id=exclusion_id, severity="high")]
+                excluded, remaining = self.break_build._filter_findings(
+                    [finding], exclusions, {}
+                )
+                self.assertEqual(excluded, [finding] if matches else [])
+                self.assertEqual(remaining, [] if matches else [finding])
+                rows = self._report([finding], exclusions, {})
+                self.assertEqual(len(rows), int(matches))
+
     @patch("builtins.print")
     def test_process_no_findings(self, mock_print):
         findings_list = []
