@@ -29,11 +29,13 @@ def test_run_tool_container_sca_uses_secret_manager_credentials_and_remote_versi
         return_value="/tmp/cortexcli",
     ) as download, patch(
         "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.ensure_hyperscan",
-        side_effect=RuntimeError("libhyperscan5 is required"),
+        side_effect=subprocess.CalledProcessError(100, ["apt-get"], output="APT failed"),
     ) as ensure_hyperscan, patch(
         "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.subprocess.run",
         return_value=Mock(stdout=json.dumps(scan_output), stderr=""),
-    ) as run:
+    ) as run, patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.logger.warning"
+    ) as warning:
         manager = CortexCloudManagerScan()
         result, sbom = manager.run_tool_container_sca(
             remote_config,
@@ -49,6 +51,11 @@ def test_run_tool_container_sca_uses_secret_manager_credentials_and_remote_versi
 
     download.assert_called_once_with("0.37.0")
     ensure_hyperscan.assert_called_once_with()
+    warning.assert_called_once_with(
+        "Could not install libhyperscan5 automatically: %s%s",
+        ensure_hyperscan.side_effect,
+        "\nAPT failed",
+    )
     assert run.call_args.args[0] == [
         "/tmp/cortexcli",
         "--api-base-url",

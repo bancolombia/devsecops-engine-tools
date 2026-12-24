@@ -66,13 +66,30 @@ def ensure_hyperscan():
             "-o", "APT::Update::Error-Mode=any",
         ]
         env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
-        subprocess.run(privilege + ["apt-get", *options, "update"], check=True, env=env)
+        subprocess.run(
+            privilege + ["apt-get", *options, "update"],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=env,
+        )
         subprocess.run(
             privilege + ["apt-get", *options, "install", "-y", "--no-install-recommends", HYPERSCAN_PACKAGE],
             check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
             env=env,
         )
-        subprocess.run(privilege + ["ldconfig"], check=True)
+        subprocess.run(
+            privilege + ["ldconfig"],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=env,
+        )
 
 
 def download_cortexcli(version):

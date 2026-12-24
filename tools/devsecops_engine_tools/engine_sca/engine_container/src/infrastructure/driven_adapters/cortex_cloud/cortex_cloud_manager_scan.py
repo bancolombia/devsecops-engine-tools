@@ -183,7 +183,12 @@ class CortexCloudManagerScan(ToolGateway):
         try:
             ensure_hyperscan()
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-            logger.warning("Could not install libhyperscan5 automatically: %s", error)
+            output = getattr(error, "output", None) or getattr(error, "stderr", None)
+            logger.warning(
+                "Could not install libhyperscan5 automatically: %s%s",
+                error,
+                f"\n{output}" if output else "",
+            )
         image_scanned = self.scan_image(
             file_path,
             image_name,

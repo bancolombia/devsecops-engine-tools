@@ -131,6 +131,9 @@ def test_ensure_hyperscan_installs_from_official_ubuntu_sources(euid, expected_p
     assert "Dir::Etc::sourceparts=-" in commands[0]
     assert commands[1][-1] == "libhyperscan5"
     assert all(call.kwargs["check"] for call in run.call_args_list)
+    assert all(call.kwargs["stdout"] == cortexcli_utils.subprocess.PIPE for call in run.call_args_list)
+    assert all(call.kwargs["stderr"] == cortexcli_utils.subprocess.STDOUT for call in run.call_args_list)
+    assert all(call.kwargs["text"] for call in run.call_args_list)
     assert observed_permissions == [(0o700, 0o600), (0o700, 0o600)]
     assert len(observed_sources) == 2
     assert all("https://" in source and "http://" not in source for source in observed_sources)
