@@ -35,6 +35,28 @@ def extract_scan_json(stdout):
 
 
 class CortexCloudManagerScan(ToolGateway):
+    def _resolve_credentials(self, secret_tool, token_engine_container):
+        if secret_tool:
+            api_key = secret_tool.get("token_cortex")
+            api_key_id = secret_tool.get("access_cortex")
+            if api_key and api_key_id:
+                return {"token_cortex": api_key, "access_cortex": api_key_id}
+
+        if token_engine_container:
+            try:
+                api_key_id, api_key = token_engine_container.split(":", 1)
+            except ValueError as error:
+                raise ValueError(
+                    "Cortex credentials must use API_KEY_ID:API_KEY format"
+                ) from error
+            if api_key_id and api_key:
+                return {"token_cortex": api_key, "access_cortex": api_key_id}
+
+        raise ValueError(
+            "Cortex Cloud credentials are missing. Provide them through Secret Manager "
+            "or --token_engine_container API_KEY_ID:API_KEY"
+        )
+
     def _build_auth_command(self, file_path, cortex_config, secret_tool):
         command = [file_path]
         api_base_url = cortex_config.get("CORTEX_API_URL")
@@ -156,8 +178,7 @@ class CortexCloudManagerScan(ToolGateway):
     ):
         cortex_config = remoteconfig.get("CORTEX_CLOUD", {})
         version = cortex_config.get("CORTEX_CLI_VERSION", "0.37.0")
-        if not secret_tool or not secret_tool.get("token_cortex") or not secret_tool.get("access_cortex"):
-            raise ValueError("Cortex Cloud credentials are missing from Secret Manager")
+        secret_tool = self._resolve_credentials(secret_tool, token_engine_container)
         file_path = download_cortexcli(version)
         try:
             ensure_hyperscan()

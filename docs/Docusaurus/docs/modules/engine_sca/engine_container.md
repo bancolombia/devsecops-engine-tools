@@ -141,6 +141,7 @@ Main configuration file that defines scanning behavior, tool versions, and secur
 - **IGNORE_UNFIXED**: Boolean flag to ignore vulnerabilities without available fixes
 
 ##### Cortex Cloud Scan Output
+- When `--use_secrets_manager false`, pass Cortex credentials with `--token_engine_container "API_KEY_ID:API_KEY"`. Secret Manager credentials take precedence when both Cortex values are present. Inject CLI credentials from protected pipeline variables; do not hardcode them in pipeline files.
 - Cortex CLI may print update notices before the `<SCAN_INTRO_START>` / `<SCAN_INTRO_END>` block. The engine discards this entire prefix before parsing the JSON report.
 - Plain JSON reports without an introduction are also supported. Missing or malformed JSON remains a scan-results error, not evidence that the image has no findings.
 - The saved report retains the original Cortex fields and adds `results[].vulnerabilities[]` using the shared Prisma-compatible normalization. Vultracker/DefectDojo imports this report with the `Twistlock Image Scan` parser; mapping the scanner name alone does not make the native Cortex JSON compatible.

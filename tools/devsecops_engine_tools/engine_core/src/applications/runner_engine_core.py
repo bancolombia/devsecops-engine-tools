@@ -208,7 +208,10 @@ def get_inputs_from_cli(args):
     parser.add_argument(
         "--token_engine_container",
         required=False,
-        help="Token to execute engine_container if is necessary, accesskey:secretkey",
+        help=(
+            "Credentials for engine_container: Prisma accesskey:secretkey or "
+            "Cortex API_KEY_ID:API_KEY."
+        ),
     )
     parser.add_argument(
         "--token_engine_dependencies",

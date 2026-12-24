@@ -82,6 +82,48 @@ def test_run_tool_container_sca_uses_secret_manager_credentials_and_remote_versi
     assert sbom is None
 
 
+def test_run_tool_container_sca_uses_cli_credentials_without_secret_manager(tmp_path):
+    result_file = tmp_path / "scan.json"
+    with patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.download_cortexcli",
+        return_value="/tmp/cortexcli",
+    ), patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.ensure_hyperscan",
+    ), patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.subprocess.run",
+        return_value=Mock(stdout=json.dumps({"scannersResults": []}), stderr=""),
+    ) as run:
+        result, sbom = CortexCloudManagerScan().run_tool_container_sca(
+            {"CORTEX_CLOUD": {}},
+            None,
+            "api-key-id:api-key",
+            "image:latest",
+            str(result_file),
+            None,
+            {},
+            False,
+            None,
+        )
+
+    command = run.call_args.args[0]
+    assert command[command.index("--api-key") + 1] == "api-key"
+    assert command[command.index("--api-key-id") + 1] == "api-key-id"
+    assert result == str(result_file)
+    assert sbom is None
+
+
+@pytest.mark.parametrize("credentials", ["malformed", ":api-key", "api-key-id:"])
+def test_run_tool_container_sca_rejects_malformed_cli_credentials(credentials):
+    with patch(
+        "devsecops_engine_tools.engine_sca.engine_container.src.infrastructure.driven_adapters.cortex_cloud.cortex_cloud_manager_scan.download_cortexcli"
+    ) as download:
+        with pytest.raises(ValueError, match="API_KEY_ID:API_KEY"):
+            CortexCloudManagerScan().run_tool_container_sca(
+                {}, None, credentials, "image", "result.json", None, {}, False, None
+            )
+    download.assert_not_called()
+
+
 def test_run_tool_container_sca_writes_base_image_for_cortex_exclusions(tmp_path):
     result_file = tmp_path / "scan.json"
     report = {"results": [{"vulnerabilities": [{"id": "CVE-1"}, {"id": "CVE-2"}]}]}

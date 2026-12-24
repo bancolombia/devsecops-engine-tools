@@ -166,6 +166,8 @@ def test_get_inputs_from_cli_accepts_cortex_for_engine_container(monkeypatch):
         "--remote_config_repo", "/path/to/remote-config",
         "--module", "engine_container",
         "--tool", "cortex",
+        "--use_secrets_manager", "false",
+        "--token_engine_container", "api-key-id:api-key",
     ]
     monkeypatch.setattr("sys.argv", argv)
 
@@ -173,6 +175,8 @@ def test_get_inputs_from_cli_accepts_cortex_for_engine_container(monkeypatch):
 
     assert result["tool"] == "cortex"
     assert result["module"] == "engine_container"
+    assert result["use_secrets_manager"] == "false"
+    assert result["token_engine_container"] == "api-key-id:api-key"
 
 
 @pytest.mark.parametrize("module", ["engine_iac", "engine_function"])
