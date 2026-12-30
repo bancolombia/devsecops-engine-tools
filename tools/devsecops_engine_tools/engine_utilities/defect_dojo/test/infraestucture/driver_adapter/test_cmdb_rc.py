@@ -344,10 +344,7 @@ def test_auth_cmdb_sends_credentials_as_form_body():
         "Authorization": "Bearer test_token",
         "Content-Type": "application/x-www-form-urlencoded",
     }
-    assert post_call.kwargs["data"] == {
-        "username": "test",
-        "password": "test_token",
-    }
+    assert post_call.kwargs["data"] == "username=test&password=test_token"
     assert "files" not in post_call.kwargs
 
 def test_make_request_retries():

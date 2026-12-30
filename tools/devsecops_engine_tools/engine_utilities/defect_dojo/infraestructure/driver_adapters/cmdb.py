@@ -1,6 +1,5 @@
 import json
 import ast
-from urllib.parse import parse_qsl
 from devsecops_engine_tools.engine_utilities.utils.api_error import ApiError
 from devsecops_engine_tools.engine_utilities.utils.utils import Utils
 from devsecops_engine_tools.engine_utilities.utils.logger_info import MyLogger
@@ -93,11 +92,10 @@ class CmdbRestConsumer:
         if dict_auth.get("METHOD") == "POST":
             headers = self.prepare_headers(dict_auth.get("HEADERS"))
             payload = dict_auth.get("PARAMS").replace("#{passwordvalue}#", self.__token_auth)
-            form_data = dict(parse_qsl(payload, keep_blank_values=True))
             response = self.__session.post(
                 dict_auth.get("URL"),
                 headers=headers,
-                data=form_data,
+                data=payload,
                 verify=VERIFY_CERTIFICATE,
             )
             if response.status_code != 200:
