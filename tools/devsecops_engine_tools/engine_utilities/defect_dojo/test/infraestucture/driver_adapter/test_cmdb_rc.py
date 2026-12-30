@@ -318,7 +318,7 @@ def test_make_request_auth_failure():
 def test_auth_cmdb_sends_credentials_as_form_body():
     session_mock = Mock()
     consumer = CmdbRestConsumer(
-        token="test_token",
+        token="test+token",
         host="http://test_host.com",
         mapping_cmdb={"product_name": "name_cmdb"},
         session=session_mock,
@@ -341,10 +341,13 @@ def test_auth_cmdb_sends_credentials_as_form_body():
     post_call = session_mock._instance.post.call_args
     assert post_call.args == ("http://auth_url.com",)
     assert post_call.kwargs["headers"] == {
-        "Authorization": "Bearer test_token",
+        "Authorization": "Bearer test+token",
         "Content-Type": "application/x-www-form-urlencoded",
     }
-    assert post_call.kwargs["data"] == "username=test&password=test_token"
+    assert post_call.kwargs["data"] == {
+        "username": "test",
+        "password": "test+token",
+    }
     assert "files" not in post_call.kwargs
 
 def test_make_request_retries():
