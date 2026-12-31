@@ -1,5 +1,6 @@
 import json
 import ast
+from urllib.parse import parse_qsl
 from devsecops_engine_tools.engine_utilities.utils.api_error import ApiError
 from devsecops_engine_tools.engine_utilities.utils.utils import Utils
 from devsecops_engine_tools.engine_utilities.utils.logger_info import MyLogger
@@ -91,16 +92,21 @@ class CmdbRestConsumer:
         dict_auth = request.auth_cmdb_request_response
         if dict_auth.get("METHOD") == "POST":
             headers = self.prepare_headers(dict_auth.get("HEADERS"))
-            payload = dict_auth.get("PARAMS").replace("#{passwordvalue}#", self.__token_auth)
+            form_data = {
+                key: value.replace("#{passwordvalue}#", self.__token_auth)
+                for key, value in parse_qsl(
+                    dict_auth.get("PARAMS"), keep_blank_values=True
+                )
+            }
             response = self.__session.post(
                 dict_auth.get("URL"),
                 headers=headers,
-                data=payload,
+                data=form_data,
                 verify=VERIFY_CERTIFICATE,
             )
             if response.status_code != 200:
-                logger.warning(response)
-                raise ApiError(f"Error auth cmdb: {response.reason}")
+                logger.warning(response.text)
+                raise ApiError(f"Error auth cmdb: {response.text}")
             response = (
                 self.get_nested_data(response.json(), dict_auth.get("RESPONSE"))
                 if dict_auth.get("RESPONSE")

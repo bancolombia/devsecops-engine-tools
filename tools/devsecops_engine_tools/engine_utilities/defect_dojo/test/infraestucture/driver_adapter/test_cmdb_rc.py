@@ -310,9 +310,45 @@ def test_make_request_auth_failure():
         "URL": "http://auth_url.com",
     }
     consumer._CmdbRestConsumer__session.post.return_value.status_code = 401
+    consumer._CmdbRestConsumer__session.post.return_value.text = "invalid credentials"
     
-    with pytest.raises(ApiError):
+    with pytest.raises(ApiError, match="Error auth cmdb: invalid credentials"):
         consumer.auth_cmdb(request)
+
+def test_auth_cmdb_sends_credentials_as_form_body():
+    session_mock = Mock()
+    consumer = CmdbRestConsumer(
+        token="test+token",
+        host="http://test_host.com",
+        mapping_cmdb={"product_name": "name_cmdb"},
+        session=session_mock,
+    )
+    request = ImportScanRequest()
+    request.auth_cmdb_request_response = {
+        "METHOD": "POST",
+        "HEADERS": {
+            "Authorization": "Bearer tokenvalue",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+        "PARAMS": "username=test&password=#{passwordvalue}#",
+        "URL": "http://auth_url.com",
+    }
+    session_mock._instance.post.return_value.status_code = 200
+    session_mock._instance.post.return_value.text = "auth-token"
+
+    consumer.auth_cmdb(request)
+
+    post_call = session_mock._instance.post.call_args
+    assert post_call.args == ("http://auth_url.com",)
+    assert post_call.kwargs["headers"] == {
+        "Authorization": "Bearer test+token",
+        "Content-Type": "application/x-www-form-urlencoded",
+    }
+    assert post_call.kwargs["data"] == {
+        "username": "test",
+        "password": "test+token",
+    }
+    assert "files" not in post_call.kwargs
 
 def test_make_request_retries():
     session_mock = Mock()
